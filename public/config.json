@@ -1,0 +1,48 @@
+{
+  "heroImage": "/images/gen-h-anh1.jpg",
+  "heroImages": [
+    "/images/gen-h-anh1.jpg",
+    "/images/gen-h-anh2.jpg",
+    "/images/gen-h-anh3.jpg",
+    "/images/gen-h-anh4.jpg",
+    "/images/gen-h-anh5.jpg",
+    "/images/gen-h-anh6.jpg"
+  ],
+  "gallery": [],
+  "graduateName": "Kiều Trinh",
+  "degree": "Tân cử nhân Sư Phạm Tiểu Học",
+  "school": "Trường Đại học Quảng Nam",
+  "eventTitle": "Lễ tốt nghiệp",
+  "eventDate": "2026-06-24",
+  "eventTime": "09:00",
+  "locationName": "Hội trường hội thảo Đại Học Quảng Nam",
+  "locationAddress": "Số 102 Hùng Vương, TP. Tam Kỳ, Quảng Nam",
+  "mapUrl": "https://www.google.com/maps/place/Tr%C6%B0%E1%BB%9Dng+%C4%90%E1%BA%A1i+h%E1%BB%8Dc+Qu%E1%BA%A3ng+Nam/@15.5670389,108.4744713,17z/data=!3m1!4b1!4m6!3m5!1s0x3169dcdfde488d01:0xf0312954b094aec7!8m2!3d15.5670389!4d108.4770462!16s%2Fg%2F1237q55v?entry=tts&g_ep=EgoyMDI2MDYxMy4wIPu8ASoASAFQAw%3D%3D&skid=0cc622e6-6002-4c6a-ac87-323ea8949828",
+  "hostName": "Kiều Trinh",
+  "greeting": "Trân trọng kính mời bạn đến chung vui trong ngày lễ tốt nghiệp.",
+  "message": "Sự hiện diện của bạn là niềm vui và là niềm vinh hạnh của mình.",
+  "privateMessage": "Cảm ơn bạn đã là một phần đặc biệt trong hành trình thanh xuân của mình.",
+  "description": "Đây là cột mốc đánh dấu hành trình học tập và những kỷ niệm đáng nhớ.",
+  "dressCode": "Lịch sự, trang nhã",
+  "phone": "Kiều Trinh",
+  "rsvpUrl": "",
+  "notes": [
+    "Vui lòng có mặt trước giờ bắt đầu 15 phút.",
+    "Trang phục lịch sự, ưu tiên tông màu sáng.",
+    "Có thể xác nhận tham dự qua nút bên dưới."
+  ],
+  "memories": [
+    {
+      "title": "Danh hiệu",
+      "description": "Hoàn thành chương trình học với nhiều nỗ lực đáng nhớ."
+    },
+    {
+      "title": "Hoạt động",
+      "description": "Tham gia câu lạc bộ, workshop và các dự án trong thời gian học."
+    },
+    {
+      "title": "Ngoại khóa",
+      "description": "Những chuyến đi, sự kiện và khoảnh khắc cùng bạn bè."
+    }
+  ]
+}

@@ -174,9 +174,13 @@ function useConfig() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/config")
+    fetch("/config.json")
       .then((res) => res.json())
       .then((data) => setConfig(normalizeConfig(data)))
+      .catch((err) => {
+        console.error("Failed to load config.json", err);
+        setConfig(normalizeConfig({}));
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -196,12 +200,19 @@ function useGuestToken() {
       setChecked(true);
       return;
     }
-    fetch(`/api/guest/${token}`)
+    fetch(`/guests.json`)
       .then((res) => {
         if (!res.ok) throw new Error("not found");
         return res.json();
       })
-      .then((data) => setGuest(data))
+      .then((data) => {
+        const found = data.find((g) => g.token === token);
+        if (found) {
+          setGuest(found);
+        } else {
+          setGuest(false);
+        }
+      })
       .catch(() => setGuest(false))
       .finally(() => setChecked(true));
   }, []);
@@ -212,8 +223,8 @@ function useGuestToken() {
 // ── Confetti Burst ───────────────────────────────────────────────────────────
 
 const CONFETTI_COLORS = [
-  "#ffe066", "#ffc940", "#8ecae6", "#a8dbd5",
-  "#ffffff", "#f4a261", "#e9c46a", "#90e0ef", "#ffb347",
+  "#e74c3c", "#c0392b", "#f1c40f", "#f39c12",
+  "#ffffff", "#ec7063", "#cb4335", "#f5b041", "#e6b0aa",
 ];
 
 function ConfettiBurst({ active }) {
@@ -587,34 +598,43 @@ function PhotoCarousel({ photos, graduateName }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const touchStart = useRef(0);
   const touchDelta = useRef(0);
-  const hasManyPhotos = photos.length > 1;
+
+  // Chia photos thành các nhóm 3 ảnh
+  const slides = useMemo(() => {
+    const groups = [];
+    for (let i = 0; i < photos.length; i += 3) {
+      groups.push(photos.slice(i, i + 3));
+    }
+    return groups;
+  }, [photos]);
+
+  const totalSlides = slides.length;
+  const hasManySlides = totalSlides > 1;
 
   useEffect(() => {
-    if (!hasManyPhotos) return undefined;
+    if (!hasManySlides) return undefined;
     const timer = window.setInterval(() => {
-      setActiveIndex((current) => (current + 1) % photos.length);
-    }, 4800);
+      setActiveIndex((current) => (current + 1) % totalSlides);
+    }, 5000);
     return () => window.clearInterval(timer);
-  }, [hasManyPhotos, photos.length]);
+  }, [hasManySlides, totalSlides]);
 
   useEffect(() => {
     setActiveIndex(0);
   }, [photos.length]);
 
   const goTo = (index) => {
-    if (!photos.length) return;
-    setActiveIndex((index + photos.length) % photos.length);
+    if (!totalSlides) return;
+    setActiveIndex((index + totalSlides) % totalSlides);
   };
 
   const onTouchStart = (event) => {
     touchStart.current = event.touches[0].clientX;
     touchDelta.current = 0;
   };
-
   const onTouchMove = (event) => {
     touchDelta.current = event.touches[0].clientX - touchStart.current;
   };
-
   const onTouchEnd = () => {
     if (Math.abs(touchDelta.current) < 42) return;
     goTo(activeIndex + (touchDelta.current < 0 ? 1 : -1));
@@ -636,35 +656,30 @@ function PhotoCarousel({ photos, graduateName }) {
       onTouchEnd={onTouchEnd}
     >
       <div className="carousel-track" style={{ transform: `translateX(-${activeIndex * 100}%)` }}>
-        {photos.map((image, index) => {
-          const framePhotos = [
-            image,
-            photos[(index + 1) % photos.length],
-            photos[(index + 2) % photos.length]
-          ].filter((item, itemIndex, items) => item && items.indexOf(item) === itemIndex);
-
-          return (
-            <figure className={`carousel-slide photo-count-${framePhotos.length}`} key={`${image}-${index}`}>
-              {framePhotos.map((photo, photoIndex) => (
-                <img
-                  key={`${photo}-${photoIndex}`}
-                  src={resolveAsset(photo)}
-                  alt={`${graduateName} ${photoIndex + 1}`}
-                  className={`photo-card ${photoIndex === 0 ? "main-photo" : "side-photo"}`}
-                />
-              ))}
-            </figure>
-          );
-        })}
+        {slides.map((group, slideIndex) => (
+          <figure
+            key={slideIndex}
+            className={`carousel-slide photo-count-${group.length}`}
+          >
+            {group.map((photo, photoIndex) => (
+              <img
+                key={`${photo}-${photoIndex}`}
+                src={resolveAsset(photo)}
+                alt={`${graduateName} ${slideIndex * 3 + photoIndex + 1}`}
+                className={`photo-card ${photoIndex === 0 ? "main-photo" : "side-photo"}`}
+              />
+            ))}
+          </figure>
+        ))}
       </div>
-      {hasManyPhotos && (
-        <div className="carousel-dots" aria-label="Chọn ảnh">
-          {photos.map((image, index) => (
+      {hasManySlides && (
+        <div className="carousel-dots" aria-label="Chọn nhóm ảnh">
+          {slides.map((_, index) => (
             <button
-              key={image}
+              key={index}
               className={activeIndex === index ? "active" : ""}
               onClick={() => goTo(index)}
-              aria-label={`Ảnh ${index + 1}`}
+              aria-label={`Nhóm ảnh ${index + 1}`}
             />
           ))}
         </div>
@@ -694,474 +709,6 @@ function Info({ icon, label, value }) {
         <p>{value}</p>
       </div>
     </article>
-  );
-}
-
-// ── Admin ─────────────────────────────────────────────────────────────────────
-
-function Admin({ config, setConfig }) {
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [adminToken, setAdminToken] = useState(() => localStorage.getItem("adminToken") || "");
-  const [error, setError] = useState("");
-  const [activeTab, setActiveTab] = useState("config"); // "config" | "guests"
-
-  const updateField = (key, value) => {
-    setConfig((current) => ({ ...current, [key]: value }));
-  };
-
-  const authHeaders = () => (adminToken ? { "x-admin-token": adminToken } : {});
-
-  const uploadOneImage = async (file) => {
-    if (!file) return;
-    const formData = new FormData();
-    formData.append("image", file);
-    const res = await fetch("/api/upload", {
-      method: "POST",
-      headers: authHeaders(),
-      body: formData
-    });
-    if (!res.ok) {
-      throw new Error("Không upload được ảnh. Kiểm tra admin token nếu server có cấu hình.");
-    }
-    return res.json();
-  };
-
-  const uploadImages = async (files, target) => {
-    const fileList = Array.from(files || []);
-    if (!fileList.length) return;
-    setError("");
-    try {
-      const uploaded = await Promise.all(fileList.map((file) => uploadOneImage(file)));
-      const urls = uploaded.map((item) => item.url);
-      if (target === "heroImages") {
-        updateField("heroImages", [...new Set([...(config.heroImages || []), ...urls])]);
-        if (!config.heroImage && urls[0]) updateField("heroImage", urls[0]);
-      } else {
-        updateField("gallery", [...(config.gallery || []), ...urls]);
-      }
-    } catch (uploadError) {
-      setError(uploadError.message);
-    }
-  };
-
-  const removeHeroImage = (image) => {
-    const nextImages = (config.heroImages || []).filter((item) => item !== image);
-    setConfig((current) => ({
-      ...current,
-      heroImages: nextImages,
-      heroImage: current.heroImage === image ? nextImages[0] || "" : current.heroImage
-    }));
-  };
-
-  const setPrimaryHeroImage = (image) => {
-    setConfig((current) => ({
-      ...current,
-      heroImage: image,
-      heroImages: [image, ...(current.heroImages || []).filter((item) => item !== image)]
-    }));
-  };
-
-  const removeGalleryImage = (image) => {
-    updateField(
-      "gallery",
-      (config.gallery || []).filter((item) => item !== image)
-    );
-  };
-
-  const longTextFields = ["message", "greeting", "description", "privateMessage"];
-  const heroImages = config.heroImages || [];
-
-  const save = async () => {
-    setSaving(true);
-    setSaved(false);
-    setError("");
-    localStorage.setItem("adminToken", adminToken);
-    const res = await fetch("/api/config", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify(normalizeConfig(config))
-    });
-    if (!res.ok) {
-      setSaving(false);
-      setError("Không lưu được. Kiểm tra admin token nếu server có cấu hình.");
-      return;
-    }
-    const data = await res.json();
-    setConfig(normalizeConfig(data));
-    setSaving(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 1800);
-  };
-
-  return (
-    <main className="admin-shell">
-      <header>
-        <div>
-          <p className="eyebrow">Quản trị</p>
-          <h1>Cấu hình thư mời</h1>
-        </div>
-        <div className="admin-header-actions">
-          {activeTab === "config" && (
-            <button onClick={save} disabled={saving}>
-              <Save size={18} />
-              {saving ? "Đang lưu" : saved ? "Đã lưu ✓" : "Lưu"}
-            </button>
-          )}
-        </div>
-      </header>
-
-      {/* Tab navigation */}
-      <div className="admin-tabs">
-        <button
-          className={activeTab === "config" ? "active" : ""}
-          onClick={() => setActiveTab("config")}
-        >
-          <Save size={16} />
-          Cấu hình thư mời
-        </button>
-        <button
-          className={activeTab === "guests" ? "active" : ""}
-          onClick={() => setActiveTab("guests")}
-        >
-          <Users size={16} />
-          Quản lý khách mời
-        </button>
-      </div>
-
-      {/* Token chung */}
-      <section className="admin-panel media-panel">
-        <label className="token-field">
-          <span>Admin token</span>
-          <input
-            type="password"
-            value={adminToken}
-            onChange={(e) => setAdminToken(e.target.value)}
-            placeholder="Chỉ cần nhập nếu Render có ADMIN_TOKEN"
-          />
-        </label>
-      </section>
-
-      {error && <p className="admin-error">{error}</p>}
-
-      {activeTab === "config" && (
-        <>
-          <section className="admin-panel media-panel">
-            <label className="upload-box">
-              <ImagePlus size={24} />
-              <span>Ảnh chính của người tốt nghiệp</span>
-              <small>Chọn nhiều ảnh để hiển thị trong khung hero</small>
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                onChange={(e) => uploadImages(e.target.files, "heroImages")}
-              />
-            </label>
-            <div className="gallery-manager hero-image-manager">
-              {heroImages.map((image) => (
-                <div className="image-manager-item" key={image}>
-                  <button type="button" onClick={() => setPrimaryHeroImage(image)} title="Đặt làm ảnh chính đầu tiên">
-                    <img src={resolveAsset(image)} alt="Ảnh chính" />
-                    {config.heroImage === image && <span>Chính</span>}
-                  </button>
-                  <button type="button" className="delete-image-button" onClick={() => removeHeroImage(image)} title="Xóa ảnh">
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="admin-panel form-grid">
-            {fields.map(([key, label, type = "text"]) => (
-              <label key={key} className={longTextFields.includes(key) ? "wide" : ""}>
-                <span>{label}</span>
-                {longTextFields.includes(key) ? (
-                  <textarea value={config[key] || ""} onChange={(e) => updateField(key, e.target.value)} rows={3} />
-                ) : (
-                  <input type={type} value={config[key] || ""} onChange={(e) => updateField(key, e.target.value)} />
-                )}
-              </label>
-            ))}
-          </section>
-
-          <section className="admin-panel">
-            <PanelTitle icon={<Camera size={20} />} title="Ảnh kỷ niệm bên dưới" />
-            <label className="inline-upload">
-              <ImagePlus size={18} />
-              Thêm ảnh
-              <input type="file" accept="image/*" multiple onChange={(e) => uploadImages(e.target.files, "gallery")} />
-            </label>
-            <div className="gallery-manager">
-              {(config.gallery || []).map((image) => (
-                <div className="image-manager-item" key={image}>
-                  <button type="button" onClick={() => removeGalleryImage(image)} title="Xóa ảnh">
-                    <img src={resolveAsset(image)} alt="Ảnh thư viện" />
-                  </button>
-                  <button type="button" className="delete-image-button" onClick={() => removeGalleryImage(image)} title="Xóa ảnh">
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <ListEditor
-            title="Lưu ý"
-            items={config.notes || []}
-            addLabel="Thêm lưu ý"
-            onChange={(items) => updateField("notes", items)}
-          />
-
-          <MemoryEditor
-            items={config.memories || []}
-            onChange={(items) => updateField("memories", items)}
-          />
-        </>
-      )}
-
-      {activeTab === "guests" && (
-        <GuestManager authHeaders={authHeaders} />
-      )}
-    </main>
-  );
-}
-
-// ── Guest Manager ─────────────────────────────────────────────────────────────
-
-function GuestManager({ authHeaders }) {
-  const [guests, setGuests] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [name, setName] = useState("");
-  const [relation, setRelation] = useState("Bạn");
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState("");
-  const [copiedId, setCopiedId] = useState(null);
-
-  const baseUrl = `${window.location.protocol}//${window.location.host}`;
-
-  const fetchGuests = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/guests", { headers: authHeaders() });
-      if (!res.ok) throw new Error("Không tải được danh sách khách");
-      setGuests(await res.json());
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchGuests();
-  }, []);
-
-  const createGuest = async (e) => {
-    e.preventDefault();
-    if (!name.trim()) return;
-    setCreating(true);
-    setError("");
-    try {
-      const res = await fetch("/api/guests", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ name: name.trim(), relation })
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.message || "Không tạo được khách mời");
-      }
-      const guest = await res.json();
-      setGuests((prev) => [guest, ...prev]);
-      setName("");
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  const deleteGuest = async (id) => {
-    setError("");
-    try {
-      const res = await fetch(`/api/guests/${id}`, {
-        method: "DELETE",
-        headers: authHeaders()
-      });
-      if (!res.ok) throw new Error("Không xóa được khách");
-      setGuests((prev) => prev.filter((g) => g.id !== id));
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  const copyLink = (token) => {
-    const link = `${baseUrl}/?token=${token}`;
-    navigator.clipboard.writeText(link).then(() => {
-      setCopiedId(token);
-      setTimeout(() => setCopiedId(null), 2000);
-    });
-  };
-
-  return (
-    <section className="admin-panel guest-manager">
-      <PanelTitle icon={<Users size={20} />} title="Quản lý khách mời" />
-
-      <p className="guest-manager-desc">
-        Tạo link cá nhân cho từng khách. Khi khách mở link, trang sẽ hiển thị lời mời có tên và quan hệ riêng.
-        Link mặc định (không có token) sẽ <strong>không</strong> hiển thị tên người được mời.
-      </p>
-
-      {error && <p className="admin-error">{error}</p>}
-
-      {/* Form tạo khách mới */}
-      <form className="guest-form" onSubmit={createGuest}>
-        <div className="guest-form-row">
-          <label className="guest-form-field">
-            <span>Tên khách mời</span>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Ví dụ: Nguyễn Văn An"
-              required
-            />
-          </label>
-          <label className="guest-form-field">
-            <span>Quan hệ / Xưng hô</span>
-            <select value={relation} onChange={(e) => setRelation(e.target.value)}>
-              {RELATION_OPTIONS.map((r) => (
-                <option key={r} value={r}>{r}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <button type="submit" disabled={creating || !name.trim()} className="guest-create-btn">
-          <Link2 size={18} />
-          {creating ? "Đang tạo..." : "Tạo link mời"}
-        </button>
-      </form>
-
-      {/* Danh sách khách */}
-      <div className="guest-list">
-        {loading && <p className="guest-loading">Đang tải...</p>}
-        {!loading && guests.length === 0 && (
-          <p className="guest-empty">Chưa có khách mời nào. Tạo link đầu tiên bên trên.</p>
-        )}
-        {guests.map((guest) => {
-          const link = `${baseUrl}/?token=${guest.token}`;
-          return (
-            <div className="guest-item" key={guest.id}>
-              <div className="guest-info">
-                <div className="guest-name-row">
-                  <span className="guest-badge">{guest.relation}</span>
-                  <strong>{guest.name}</strong>
-                </div>
-                <a
-                  className="guest-link"
-                  href={link}
-                  target="_blank"
-                  rel="noreferrer"
-                  title="Mở link mời"
-                >
-                  {link}
-                </a>
-              </div>
-              <div className="guest-actions">
-                <button
-                  type="button"
-                  className={`copy-btn ${copiedId === guest.token ? "copied" : ""}`}
-                  onClick={() => copyLink(guest.token)}
-                  title="Sao chép link"
-                >
-                  {copiedId === guest.token ? <Check size={16} /> : <Copy size={16} />}
-                  {copiedId === guest.token ? "Đã sao chép" : "Sao chép"}
-                </button>
-                <button
-                  type="button"
-                  className="delete-guest-btn"
-                  onClick={() => deleteGuest(guest.id)}
-                  title="Xóa khách"
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-// ── Shared components ─────────────────────────────────────────────────────────
-
-function PanelTitle({ icon, title }) {
-  return (
-    <div className="panel-title">
-      {icon}
-      <h2>{title}</h2>
-    </div>
-  );
-}
-
-function ListEditor({ title, items, addLabel, onChange }) {
-  const updateItem = (index, value) => {
-    onChange(items.map((item, itemIndex) => (itemIndex === index ? value : item)));
-  };
-
-  return (
-    <section className="admin-panel list-editor">
-      <PanelTitle icon={<Check size={20} />} title={title} />
-      {items.map((item, index) => (
-        <div className="row-editor" key={index}>
-          <input value={item} onChange={(e) => updateItem(index, e.target.value)} />
-          <button onClick={() => onChange(items.filter((_, itemIndex) => itemIndex !== index))} title="Xóa">
-            <Trash2 size={18} />
-          </button>
-        </div>
-      ))}
-      <button className="secondary-button" onClick={() => onChange([...items, ""])}>
-        <Plus size={18} />
-        {addLabel}
-      </button>
-    </section>
-  );
-}
-
-function MemoryEditor({ items, onChange }) {
-  const updateItem = (index, key, value) => {
-    onChange(items.map((item, itemIndex) => (itemIndex === index ? { ...item, [key]: value } : item)));
-  };
-
-  return (
-    <section className="admin-panel list-editor">
-      <PanelTitle icon={<Medal size={20} />} title="Kỷ niệm đáng nhớ" />
-      {items.map((item, index) => (
-        <div className="memory-editor" key={index}>
-          <input
-            value={item.title || ""}
-            onChange={(e) => updateItem(index, "title", e.target.value)}
-            placeholder="Danh hiệu, hoạt động, ngoại khóa..."
-          />
-          <textarea
-            value={item.description || ""}
-            onChange={(e) => updateItem(index, "description", e.target.value)}
-            placeholder="Mô tả ngắn"
-            rows={2}
-          />
-          <button onClick={() => onChange(items.filter((_, itemIndex) => itemIndex !== index))} title="Xóa">
-            <Trash2 size={18} />
-          </button>
-        </div>
-      ))}
-      <button className="secondary-button" onClick={() => onChange([...items, { title: "", description: "" }])}>
-        <Plus size={18} />
-        Thêm kỷ niệm
-      </button>
-    </section>
   );
 }
 
@@ -1205,9 +752,8 @@ function MusicToggle({ audioRef, isPlaying, setIsPlaying }) {
 }
 
 function App() {
-  const { config, setConfig, loading } = useConfig();
+  const { config, loading } = useConfig();
   const { guest, checked: guestChecked } = useGuestToken();
-  const isAdmin = window.location.pathname.startsWith("/admin");
   const [isOpened, setIsOpened] = useState(false);
   const [isMusicPlaying, setIsMusicPlaying] = useState(false);
   const audioRef = useRef(null);
@@ -1227,7 +773,6 @@ function App() {
 
   const page = useMemo(() => {
     if (loading || !guestChecked) return <div className="loading">Đang tải...</div>;
-    if (isAdmin) return <Admin config={config} setConfig={setConfig} />;
     if (!isOpened) {
       return (
         <EnvelopeScreen
@@ -1238,22 +783,18 @@ function App() {
       );
     }
     return <Invitation config={config} isOpened={isOpened} />;
-  }, [config, isAdmin, loading, setConfig, isOpened, guest, guestChecked]);
+  }, [config, loading, isOpened, guest, guestChecked]);
 
   return (
     <>
-      {!isAdmin && (
-        <>
-          <audio ref={audioRef} loop preload="auto">
-            <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3" type="audio/mpeg" />
-          </audio>
-          <MusicToggle
-            audioRef={audioRef}
-            isPlaying={isMusicPlaying}
-            setIsPlaying={setIsMusicPlaying}
-          />
-        </>
-      )}
+      <audio ref={audioRef} loop preload="auto">
+        <source src="/images/tiktok_audio.mp3" type="audio/mpeg" />
+      </audio>
+      <MusicToggle
+        audioRef={audioRef}
+        isPlaying={isMusicPlaying}
+        setIsPlaying={setIsMusicPlaying}
+      />
       {page}
     </>
   );
